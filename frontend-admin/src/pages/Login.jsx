@@ -7,6 +7,7 @@ export default function Login() {
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -24,6 +25,7 @@ export default function Login() {
         Email: email,
         Password: password,
         DeviceName: 'admin-ui',
+        Digits: code.replace(/\s/g, ''),
       });
 
       if (resp.status !== 200) {
@@ -88,6 +90,19 @@ export default function Login() {
               autoComplete="current-password"
               required
             />
+          </div>
+          <div>
+            <label className="text-[10px] text-[#737373] uppercase tracking-[0.12em] block mb-1.5">Authenticator code</label>
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              placeholder="123456"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              className="w-full bg-white border border-[#e7e3d7] rounded-md px-3 py-2 text-[13px] text-[#0a0a0a] placeholder-[#a3a3a3] focus:outline-none focus:border-[#0a0a0a] transition-colors"
+            />
+            <p className="text-[11px] text-[#737373] mt-1.5">Required when two-factor is enabled.</p>
           </div>
 
           {error && (
