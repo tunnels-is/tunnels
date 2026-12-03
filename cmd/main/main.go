@@ -16,7 +16,9 @@ var DLL embed.FS
 
 func main() {
 	showVersion := false
+	minimalPath := ""
 	flag.BoolVar(&showVersion, "version", false, "show version and exit")
+	flag.StringVar(&minimalPath, "minimal", "", "connect from a provisioned credentials file")
 
 	s := client.STATE.Load()
 	flag.StringVar(&s.BasePath, "basePath", "", "manually set base path for the config and log files")
@@ -34,5 +36,9 @@ func main() {
 	}
 
 	client.WintunDLL = DLL
+	if minimalPath != "" {
+		service.StartCLI(minimalPath)
+		return
+	}
 	service.Start()
 }

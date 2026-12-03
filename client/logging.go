@@ -74,10 +74,8 @@ func DEBUG(Line ...any) {
 func ERROR(Line ...any) {
 	conf := CONFIG.Load()
 	state := STATE.Load()
-	if !state.Debug {
-		if !conf.DebugLogging {
-			return
-		}
+	if !state.Debug && !conf.DebugLogging && !conf.ErrorLogging {
+		return
 	}
 
 	x := ""
@@ -117,10 +115,8 @@ func SECURITY(Line ...any) {
 func INFO(Line ...any) {
 	conf := CONFIG.Load()
 	state := STATE.Load()
-	if !state.Debug {
-		if !conf.DebugLogging {
-			return
-		}
+	if !state.Debug && !conf.DebugLogging && !conf.InfoLogging {
+		return
 	}
 
 	x := ""

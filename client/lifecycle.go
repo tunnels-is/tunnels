@@ -262,7 +262,7 @@ func reconnectLoop(t *TUN, meta *TunnelMeta, cr *ConnectionRequest, keepPath boo
 			return
 		default:
 		}
-		code, err := PublicConnect(cr)
+		code, err := reconnectConnect(cr)
 		if err == nil && code == 200 {
 
 			select {

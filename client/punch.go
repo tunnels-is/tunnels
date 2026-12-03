@@ -244,11 +244,18 @@ func (b *punchBind) loop() {
 	}
 }
 
+func (b *punchBind) localDevice(tun *TUN) (*LocalDevice, error) {
+	if tun.minimalDevice != nil && tun.minimalDevice.WireGuardPrivKey != "" {
+		return tun.minimalDevice, nil
+	}
+	return loadLocalDevice(tun.deviceID)
+}
+
 func (b *punchBind) buildEngine(tun *TUN) *punch.Engine {
 	if tun.deviceID == "" {
 		return nil
 	}
-	dev, err := loadLocalDevice(tun.deviceID)
+	dev, err := b.localDevice(tun)
 	if err != nil || dev == nil || dev.WireGuardPrivKey == "" || dev.WireGuardIP == "" {
 		return nil
 	}
@@ -285,6 +292,13 @@ func (b *punchBind) buildEngine(tun *TUN) *punch.Engine {
 	eng := punch.NewEngine(id, disco, wgPub, ip)
 	meta := tun.meta.Load()
 	eng.SetDiscoverMTU(meta == nil || meta.MTU == 0)
+	if tun.discoKey != "" {
+		if key, keyErr := punch.DecodeKey(tun.discoKey); keyErr == nil {
+			eng.SetServerDisco(key)
+		} else {
+			ERROR("punch: disco key: ", keyErr)
+		}
+	}
 	b.rememberServer(tun, eng)
 	return eng
 }
@@ -327,7 +341,7 @@ func (b *punchBind) refreshWG(tun *TUN, eng *punch.Engine) {
 
 func (b *punchBind) fetchWG(tun *TUN) *wgServerConfig {
 	cr := tun.CR
-	dev, err := loadLocalDevice(tun.deviceID)
+	dev, err := b.localDevice(tun)
 	if err != nil || dev == nil || dev.WireGuardPubKey == "" {
 		return nil
 	}

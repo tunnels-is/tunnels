@@ -188,6 +188,8 @@ type TUN struct {
 	IP_NAT_OK           bool
 
 	deviceID       string
+	minimalDevice  *LocalDevice
+	discoKey       string
 	punchIn        chan punchDatagram
 	punchWant      chan [4]byte
 	punchInject    chan []byte

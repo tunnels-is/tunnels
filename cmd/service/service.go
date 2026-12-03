@@ -30,3 +30,18 @@ func Start() {
 	}
 	client.LaunchTunnels()
 }
+
+// StartCLI connects from a provisioned credentials file.
+func StartCLI(credentialsPath string) {
+	defer func() {
+		if r := recover(); r != nil {
+			fmt.Println(r, string(debug.Stack()))
+		}
+	}()
+
+	runtime.GOMAXPROCS(runtime.NumCPU())
+	if err := client.StartMinimal(credentialsPath); err != nil {
+		fmt.Println("Unable to start tunnels:", err)
+		os.Exit(1)
+	}
+}
