@@ -71,34 +71,14 @@ set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 BIN="$DIR/tunnels-app.bin"
 ASKPASS="$DIR/tunnels-askpass"
-LOG="/tmp/tunnels-ui.log"
 
 if [ ! -x "$BIN" ]; then
 	osascript -e 'display dialog "Tunnels is missing its application binary (tunnels-app.bin)." buttons {"OK"} default button 1 with title "Tunnels" with icon stop' >/dev/null 2>&1 || true
 	exit 1
 fi
 
-log_line() {
-	printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" >>"$LOG" || true
-	chmod 666 "$LOG" 2>/dev/null || true
-}
-
-run_bin() {
-	export GOTRACEBACK=crash
-	log_line "launcher starting $BIN $*"
-	set +e
-	"$BIN" "$@" >>"$LOG" 2>&1
-	status=$?
-	set -e
-	log_line "launcher child_status=$status"
-	if [ "$status" -gt 128 ]; then
-		log_line "launcher signal=$((status - 128))"
-	fi
-	exit "$status"
-}
-
 if [ "$(id -u)" -eq 0 ]; then
-	run_bin "$@"
+	exec "$BIN" "$@"
 fi
 
 if [ ! -x "$ASKPASS" ]; then
@@ -107,7 +87,7 @@ if [ ! -x "$ASKPASS" ]; then
 fi
 
 export SUDO_ASKPASS="$ASKPASS"
-exec sudo -A -p "" "$0" "$@"
+exec sudo -A -p "" "$BIN" "$@"
 LAUNCHER
 	chmod 755 "$launcher"
 }

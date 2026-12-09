@@ -23,8 +23,7 @@ func armGUISignalGuard() {
 		syscall.SIGTRAP,
 	)
 	go func() {
-		for sig := range ch {
-			logUI("blocked signal %s", sig)
+		for range ch {
 		}
 	}()
 	go func() {
@@ -40,6 +39,5 @@ func armGUISignalGuard() {
 			syscall.SIGUSR2,
 			syscall.SIGTRAP,
 		)
-		logUI("background signals ignored")
 	}()
 }

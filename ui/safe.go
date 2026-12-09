@@ -45,7 +45,6 @@ func (a *App) freezeWindowForRouteChange() {
 	if runtime.GOOS != "darwin" || a.win == nil {
 		return
 	}
-	logUI("hiding window before tun/route change")
 	a.win.Hide()
 }
 

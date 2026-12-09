@@ -131,11 +131,9 @@ func PublicConnect(cr *ConnectionRequest) (code int, connectErr error) {
 	}
 
 	start := time.Now()
-	diag("PublicConnect start tag=" + cr.Tag)
 	defer func() {
 		IsConnecting.Store(false)
 		DEBUG("Session creation finished in: ", fmt.Sprintf("%.0f", math.Abs(time.Since(start).Seconds())), " seconds")
-		diag("PublicConnect done")
 		runtime.GC()
 	}()
 	defer RecoverAndLog()
@@ -401,14 +399,11 @@ func tryReuseStickyTUN(oldTunnel, tunnel *TUN, wgCfg *wgServerConfig, meta *Tunn
 }
 
 func createFreshWG(tunnel *TUN, wgCfg *wgServerConfig, meta *TunnelMeta, ipcConf string, linkMTU int32) error {
-	diag("CreateTUN start name=" + resolveTUNCreateName(meta.IFName))
 	osTun, tunErr := wgtun.CreateTUN(resolveTUNCreateName(meta.IFName), int(linkMTU))
 	if tunErr != nil {
-		diag("CreateTUN failed: " + tunErr.Error())
 		return fmt.Errorf("unable to create TUN interface: %w", tunErr)
 	}
 	tunIfName, _ := osTun.Name()
-	diag("CreateTUN ok if=" + tunIfName)
 
 	inter := &adapter{
 		Name:        tunIfName,

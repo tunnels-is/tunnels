@@ -132,9 +132,7 @@ func Run(icon []byte) {
 	armGUISignalGuard()
 	a := newApp(icon)
 	a.bootstrap()
-	logUI("showing window")
 	a.win.ShowAndRun()
-	logUI("ShowAndRun returned")
 }
 
 func newApp(icon []byte) *App {

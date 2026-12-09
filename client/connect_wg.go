@@ -20,30 +20,23 @@ func attachWGDevice(tunnel *TUN, inter *adapter, pt wgtun.Device, ipcConf string
 	bind := newPunchBind(newProtectBind(ifIndex), tunnel)
 	tunnel.wgBind = bind
 	startProtectWatcher()
-	diag("wg NewDevice")
 	wgDev := wgdevice.NewDevice(pt, bind, NewWGLogger())
 	if ipcErr := applyWGIPC(wgDev, ipcConf); ipcErr != nil {
-		diag("wg IpcSet failed: " + ipcErr.Error())
 		wgDev.Close()
 		return fmt.Errorf("WireGuard IPC configuration failed: %w", ipcErr)
 	}
-	diag("wg Up")
 	if upErr := wgDev.Up(); upErr != nil {
-		diag("wg Up failed: " + upErr.Error())
 		wgDev.Close()
 		return fmt.Errorf("WireGuard device Up failed: %w", upErr)
 	}
 	tunnel.wgDevice = wgDev
 	tunnel.tunnel.Store(inter)
 	inter.tunnel.Store(&tunnel)
-	diag("adapter Connect")
 	if err := inter.Connect(tunnel); err != nil {
-		diag("adapter Connect failed: " + err.Error())
 		ERROR("unable to configure tunnel interface: ", err)
 		wgDev.Close()
 		return errors.New("unable to connect to tunnel interface")
 	}
-	diag("adapter Connect ok")
 	return nil
 }
 
