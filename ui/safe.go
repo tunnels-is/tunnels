@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"os"
+	"runtime"
 	"runtime/debug"
 	"time"
 
@@ -14,8 +15,11 @@ const windowHoldAfterRouteChange = 5 * time.Second
 func (a *App) beginWindowHold() {
 	a.holdMu.Lock()
 	a.holdDepth++
+	freeze := a.holdDepth == 1
 	a.holdMu.Unlock()
-	a.ensureWindowVisible()
+	if freeze {
+		a.freezeWindowForRouteChange()
+	}
 }
 
 func (a *App) endWindowHold() {
@@ -23,9 +27,26 @@ func (a *App) endWindowHold() {
 	if a.holdDepth > 0 {
 		a.holdDepth--
 	}
+	done := a.holdDepth == 0
 	a.holdMu.Unlock()
 	a.holdWindow()
-	a.ensureWindowVisible()
+	if done {
+		a.ensureWindowVisible()
+	}
+}
+
+func (a *App) windowFrozen() bool {
+	a.holdMu.Lock()
+	defer a.holdMu.Unlock()
+	return a.holdDepth > 0
+}
+
+func (a *App) freezeWindowForRouteChange() {
+	if runtime.GOOS != "darwin" || a.win == nil {
+		return
+	}
+	logUI("hiding window before tun/route change")
+	a.win.Hide()
 }
 
 func (a *App) holdWindow() {
@@ -49,11 +70,11 @@ func (a *App) startWindowWatch() {
 			tick := time.NewTicker(200 * time.Millisecond)
 			defer tick.Stop()
 			for range tick.C {
-				if !a.holdingWindow() {
+				if a.windowFrozen() || !a.holdingWindow() {
 					continue
 				}
 				a.uiDo(func() {
-					if a.win == nil || !a.holdingWindow() {
+					if a.win == nil || a.windowFrozen() || !a.holdingWindow() {
 						return
 					}
 					a.win.Show()

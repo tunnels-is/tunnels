@@ -14,6 +14,9 @@ func TestHoldWindowSuppressesClose(t *testing.T) {
 	if !a.holdingWindow() {
 		t.Fatal("beginWindowHold should suppress close")
 	}
+	if !a.windowFrozen() {
+		t.Fatal("beginWindowHold should freeze the window")
+	}
 	a.endWindowHold()
 	if !a.holdingWindow() {
 		t.Fatal("trailing hold after endWindowHold should suppress close")

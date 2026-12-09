@@ -59,7 +59,7 @@ func (a *App) refreshState() {
 	}
 	a.syncWindowTitle()
 	a.syncTray()
-	if len(a.active) != prevActive {
+	if len(a.active) != prevActive && !a.windowFrozen() {
 		a.ensureWindowVisible()
 	}
 	for _, tun := range a.active {
@@ -69,7 +69,6 @@ func (a *App) refreshState() {
 		switch tun.GetState() {
 		case client.TunnelConnecting, client.TunnelDisconnecting:
 			a.holdWindow()
-			a.ensureWindowVisible()
 			return
 		}
 	}

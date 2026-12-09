@@ -41,6 +41,11 @@ func main() {
 
 	client.WintunDLL = DLL
 	client.StayAliveOnSignal = true
+	_ = os.Setenv("GOTRACEBACK", "crash")
+	if crashFile, err := os.OpenFile("/tmp/tunnels-crash.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o666); err == nil {
+		_ = os.Chmod("/tmp/tunnels-crash.log", 0o666)
+		_ = rdebug.SetCrashOutput(crashFile, rdebug.CrashOptions{})
+	}
 
 	runtime.GOMAXPROCS(runtime.NumCPU())
 	if err := client.InitService(); err != nil {

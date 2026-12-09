@@ -95,7 +95,9 @@ func (t *adapter) configureAdapter() (err error) {
 func (t *adapter) applyTunnelRoutes(tun *TUN) (err error) {
 	meta := tun.meta.Load()
 	if meta.EnableDefaultRoute {
+		diag("delDefaultIPv4Route")
 		_ = delDefaultIPv4Route()
+		diag("addDefaultIPv4Route " + t.IPv4Address)
 		err = addDefaultIPv4Route(t.IPv4Address)
 		if err != nil {
 			return

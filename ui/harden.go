@@ -94,7 +94,10 @@ func (a *App) surviveWindowClose() {
 		// Creating a utun / swapping the default route makes GLFW on
 		// Darwin emit a close event. Closing the last window also
 		// quits Fyne, which looks like the app exited.
-		logUI("close intercept holding=%v", a.holdingWindow())
+		logUI("close intercept holding=%v frozen=%v", a.holdingWindow(), a.windowFrozen())
+		if a.windowFrozen() {
+			return
+		}
 		if a.holdingWindow() {
 			a.ensureWindowVisible()
 			return
