@@ -2,6 +2,7 @@ package client
 
 import (
 	"encoding/binary"
+	"errors"
 	"os"
 	"sync"
 	"testing"
@@ -63,6 +64,56 @@ func tcpIngressBuf(offset int) []byte {
 }
 
 // TestIngressWriteBatches ...
+type darwinOffsetTUN struct {
+	captureTUN
+	mu      sync.Mutex
+	offsets []int
+}
+
+func (d *darwinOffsetTUN) Read(bufs [][]byte, sizes []int, offset int) (int, error) {
+	d.mu.Lock()
+	d.offsets = append(d.offsets, offset)
+	d.mu.Unlock()
+	_ = bufs[0][offset-4:]
+	if len(bufs) == 0 || len(sizes) == 0 {
+		return 0, nil
+	}
+	copy(bufs[0][offset:], []byte{0x45, 0, 0, 20})
+	sizes[0] = 20
+	return 1, errDevReaderStop
+}
+
+var errDevReaderStop = errors.New("stop test reader")
+
+func TestDevReaderUsesDarwinHeadroom(t *testing.T) {
+	inner := &darwinOffsetTUN{}
+	tun := &TUN{punchPoke: make(chan struct{}, 1)}
+	pt := newProcessingTUN(inner, tun)
+	bufs := [][]byte{make([]byte, 2048)}
+	sizes := make([]int, 1)
+	done := make(chan error, 1)
+	go func() {
+		_, err := pt.Read(bufs, sizes, tunReadOffset)
+		done <- err
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out")
+	}
+	inner.mu.Lock()
+	got := append([]int(nil), inner.offsets...)
+	inner.mu.Unlock()
+	if len(got) == 0 {
+		t.Fatal("inner Read was not called")
+	}
+	for _, off := range got {
+		if off < 4 {
+			t.Fatalf("darwin utun Read offset %d would panic", off)
+		}
+	}
+}
+
 func TestIngressWriteBatches(t *testing.T) {
 	capDev := &captureTUN{}
 	pt := newProcessingTUN(capDev, &TUN{})
