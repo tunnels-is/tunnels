@@ -89,6 +89,13 @@ func (a *App) surviveWindowClose() {
 		return
 	}
 	a.win.SetCloseIntercept(func() {
+		// Creating a utun / swapping the default route makes GLFW on
+		// Darwin emit a close event. Hide would make the UI vanish
+		// while the process stays in the tray.
+		if a.holdingWindow() {
+			a.ensureWindowVisible()
+			return
+		}
 		a.win.Hide()
 	})
 	if life := a.fyneApp.Lifecycle(); life != nil {

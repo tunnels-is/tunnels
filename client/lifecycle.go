@@ -108,8 +108,6 @@ func registerBackgroundSignals() {
 		quit,
 		os.Interrupt,
 		syscall.SIGTERM,
-		syscall.SIGQUIT,
-		syscall.SIGILL,
 	)
 
 	startBackgroundTask("LogProcessor", CancelContext, func() {

@@ -4,9 +4,39 @@ import (
 	"fmt"
 	"os"
 	"runtime/debug"
+	"time"
 
 	"fyne.io/fyne/v2"
 )
+
+const windowHoldAfterRouteChange = 2 * time.Second
+
+func (a *App) holdWindow() {
+	until := time.Now().Add(windowHoldAfterRouteChange)
+	if until.After(a.holdWindowUntil) {
+		a.holdWindowUntil = until
+	}
+}
+
+func (a *App) holdingWindow() bool {
+	return time.Now().Before(a.holdWindowUntil)
+}
+
+func (a *App) ensureWindowVisible() {
+	if a.win == nil {
+		return
+	}
+	a.win.Show()
+	a.holdWindow()
+	go func() {
+		time.Sleep(400 * time.Millisecond)
+		a.uiDo(func() {
+			if a.win != nil {
+				a.win.Show()
+			}
+		})
+	}()
+}
 
 func (a *App) uiDo(fn func()) {
 	fyne.Do(func() {

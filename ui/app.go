@@ -110,6 +110,7 @@ type App struct {
 	devicesFetching bool
 	lastLogPaint    time.Time
 	reloading       bool
+	holdWindowUntil time.Time
 
 	titlePrevIn   int64
 	titlePrevOut  int64

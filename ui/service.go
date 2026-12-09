@@ -49,6 +49,7 @@ func (a *App) setThemeName(name string) {
 }
 
 func (a *App) refreshState() {
+	prevActive := len(a.active)
 	st := client.GetFullState()
 	a.state = st
 	if st != nil {
@@ -58,6 +59,9 @@ func (a *App) refreshState() {
 	}
 	a.syncWindowTitle()
 	a.syncTray()
+	if len(a.active) != prevActive {
+		a.ensureWindowVisible()
+	}
 }
 
 func (a *App) setUser(u *client.User) {
@@ -290,6 +294,7 @@ func (a *App) connectToServer(s types.Server) {
 		a.show(pageLogin)
 		return
 	}
+	a.holdWindow()
 	a.note("Connecting...")
 	req := &client.ConnectionRequest{
 		UserID:      a.user.ID,
@@ -307,6 +312,7 @@ func (a *App) connectToServer(s types.Server) {
 			}
 			a.refreshState()
 			a.reloadCurrent()
+			a.ensureWindowVisible()
 		})
 	}()
 }
@@ -321,6 +327,7 @@ func (a *App) connectTunnel(meta *client.TunnelMeta) {
 		a.fail("Unable to find server with the given ID")
 		return
 	}
+	a.holdWindow()
 	a.note("Connecting...")
 	req := &client.ConnectionRequest{
 		UserID:      a.user.ID,
@@ -339,6 +346,7 @@ func (a *App) connectTunnel(meta *client.TunnelMeta) {
 			}
 			a.refreshState()
 			a.reloadCurrent()
+			a.ensureWindowVisible()
 		})
 	}()
 }
@@ -374,6 +382,7 @@ func (a *App) disconnectActive(t *client.TUN) {
 	if t.CR != nil {
 		tag = t.CR.Tag
 	}
+	a.holdWindow()
 	a.note("Disconnecting...")
 	id := t.ID
 	go func() {
@@ -389,6 +398,7 @@ func (a *App) disconnectActive(t *client.TUN) {
 			}
 			a.refreshState()
 			a.reloadCurrent()
+			a.ensureWindowVisible()
 		})
 	}()
 }
