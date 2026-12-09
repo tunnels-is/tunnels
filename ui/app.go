@@ -2,6 +2,7 @@ package ui
 
 import (
 	"strings"
+	"sync"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -110,7 +111,10 @@ type App struct {
 	devicesFetching bool
 	lastLogPaint    time.Time
 	reloading       bool
+	holdMu          sync.Mutex
+	holdDepth       int
 	holdWindowUntil time.Time
+	windowWatchOnce sync.Once
 
 	titlePrevIn   int64
 	titlePrevOut  int64

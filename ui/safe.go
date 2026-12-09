@@ -9,31 +9,75 @@ import (
 	"fyne.io/fyne/v2"
 )
 
-const windowHoldAfterRouteChange = 2 * time.Second
+const windowHoldAfterRouteChange = 5 * time.Second
+
+func (a *App) beginWindowHold() {
+	a.holdMu.Lock()
+	a.holdDepth++
+	a.holdMu.Unlock()
+	a.ensureWindowVisible()
+}
+
+func (a *App) endWindowHold() {
+	a.holdMu.Lock()
+	if a.holdDepth > 0 {
+		a.holdDepth--
+	}
+	a.holdMu.Unlock()
+	a.holdWindow()
+	a.ensureWindowVisible()
+}
 
 func (a *App) holdWindow() {
 	until := time.Now().Add(windowHoldAfterRouteChange)
+	a.holdMu.Lock()
 	if until.After(a.holdWindowUntil) {
 		a.holdWindowUntil = until
 	}
+	a.holdMu.Unlock()
 }
 
 func (a *App) holdingWindow() bool {
-	return time.Now().Before(a.holdWindowUntil)
+	a.holdMu.Lock()
+	defer a.holdMu.Unlock()
+	return a.holdDepth > 0 || time.Now().Before(a.holdWindowUntil)
+}
+
+func (a *App) startWindowWatch() {
+	a.windowWatchOnce.Do(func() {
+		go func() {
+			tick := time.NewTicker(200 * time.Millisecond)
+			defer tick.Stop()
+			for range tick.C {
+				if !a.holdingWindow() {
+					continue
+				}
+				a.uiDo(func() {
+					if a.win == nil || !a.holdingWindow() {
+						return
+					}
+					a.win.Show()
+				})
+			}
+		}()
+	})
 }
 
 func (a *App) ensureWindowVisible() {
 	if a.win == nil {
 		return
 	}
-	a.win.Show()
 	a.holdWindow()
+	a.win.Show()
+	a.win.RequestFocus()
 	go func() {
 		time.Sleep(400 * time.Millisecond)
 		a.uiDo(func() {
-			if a.win != nil {
-				a.win.Show()
+			if a.win == nil {
+				return
 			}
+			a.win.Show()
+			a.win.RequestFocus()
 		})
 	}()
 }

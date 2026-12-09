@@ -88,6 +88,7 @@ func (a *App) surviveWindowClose() {
 	if a.win == nil {
 		return
 	}
+	a.startWindowWatch()
 	a.win.SetCloseIntercept(func() {
 		// Creating a utun / swapping the default route makes GLFW on
 		// Darwin emit a close event. Hide would make the UI vanish

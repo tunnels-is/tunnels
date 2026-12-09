@@ -62,6 +62,17 @@ func (a *App) refreshState() {
 	if len(a.active) != prevActive {
 		a.ensureWindowVisible()
 	}
+	for _, tun := range a.active {
+		if tun == nil {
+			continue
+		}
+		switch tun.GetState() {
+		case client.TunnelConnecting, client.TunnelDisconnecting:
+			a.holdWindow()
+			a.ensureWindowVisible()
+			return
+		}
+	}
 }
 
 func (a *App) setUser(u *client.User) {
@@ -294,7 +305,7 @@ func (a *App) connectToServer(s types.Server) {
 		a.show(pageLogin)
 		return
 	}
-	a.holdWindow()
+	a.beginWindowHold()
 	a.note("Connecting...")
 	req := &client.ConnectionRequest{
 		UserID:      a.user.ID,
@@ -305,6 +316,7 @@ func (a *App) connectToServer(s types.Server) {
 	go func() {
 		_, err := client.ServerConnect(req)
 		a.uiDo(func() {
+			defer a.endWindowHold()
 			if err != nil {
 				a.fail(err.Error())
 			} else {
@@ -327,7 +339,7 @@ func (a *App) connectTunnel(meta *client.TunnelMeta) {
 		a.fail("Unable to find server with the given ID")
 		return
 	}
-	a.holdWindow()
+	a.beginWindowHold()
 	a.note("Connecting...")
 	req := &client.ConnectionRequest{
 		UserID:      a.user.ID,
@@ -339,6 +351,7 @@ func (a *App) connectTunnel(meta *client.TunnelMeta) {
 	go func() {
 		_, err := client.PublicConnect(req)
 		a.uiDo(func() {
+			defer a.endWindowHold()
 			if err != nil {
 				a.fail(err.Error())
 			} else {
@@ -382,12 +395,13 @@ func (a *App) disconnectActive(t *client.TUN) {
 	if t.CR != nil {
 		tag = t.CR.Tag
 	}
-	a.holdWindow()
+	a.beginWindowHold()
 	a.note("Disconnecting...")
 	id := t.ID
 	go func() {
 		err := client.DisconnectTunnel(id, tag)
 		a.uiDo(func() {
+			defer a.endWindowHold()
 			if err != nil {
 				a.fail(err.Error())
 			} else {
