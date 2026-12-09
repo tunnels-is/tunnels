@@ -40,6 +40,7 @@ func main() {
 	}
 
 	client.WintunDLL = DLL
+	client.StayAliveOnSignal = true
 
 	runtime.GOMAXPROCS(runtime.NumCPU())
 	if err := client.InitService(); err != nil {

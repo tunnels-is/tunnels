@@ -37,6 +37,7 @@ const (
 type App struct {
 	fyneApp   fyne.App
 	win       fyne.Window
+	keepAlive fyne.Window
 	trayMenu  *fyne.Menu
 	traySig   string
 	content   *fyne.Container
@@ -128,9 +129,12 @@ type App struct {
 func Run(icon []byte) {
 	defer recoverRun("Run")
 	hardenFyne()
+	armGUISignalGuard()
 	a := newApp(icon)
 	a.bootstrap()
+	logUI("showing window")
 	a.win.ShowAndRun()
+	logUI("ShowAndRun returned")
 }
 
 func newApp(icon []byte) *App {
@@ -153,11 +157,17 @@ func newApp(icon []byte) *App {
 		w.SetIcon(iconRes)
 	}
 	w.Resize(fyne.NewSize(1200, 780))
-	w.SetMaster()
+
+	// A hidden extra window keeps the Fyne loop alive if GLFW destroys the
+	// visible window while creating a utun / swapping the default route.
+	keep := fy.NewWindow("")
+	keep.SetFixedSize(true)
+	keep.Resize(fyne.NewSize(1, 1))
 
 	a := &App{
 		fyneApp:     fy,
 		win:         w,
+		keepAlive:   keep,
 		loginMode:   1,
 		dnsStatsTab: "blocked",
 		accountTab:  "account",

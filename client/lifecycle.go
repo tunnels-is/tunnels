@@ -140,6 +140,11 @@ func registerBackgroundSignals() {
 	})
 }
 
+// StayAliveOnSignal keeps the process running when SIGINT/SIGTERM arrive.
+// The Fyne desktop app sets this so a spurious signal during tunnel setup
+// cannot os.Exit the GUI.
+var StayAliveOnSignal bool
+
 // LaunchTunnels ...
 func LaunchTunnels() {
 	defer RecoverAndLog()
@@ -168,6 +173,10 @@ mainLoop:
 		select {
 		case sig := <-quit:
 			DEBUG("", "exit signal caught: ", sig.String())
+			if StayAliveOnSignal {
+				DEBUG("GUI mode: ignoring shutdown signal ", sig.String())
+				continue mainLoop
+			}
 			CancelFunc()
 			CleanupOnClose()
 			os.Exit(1)

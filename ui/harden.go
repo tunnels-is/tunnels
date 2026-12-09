@@ -71,6 +71,7 @@ func recoverRun(where string) {
 	if rec == nil {
 		return
 	}
+	logUI("panic in %s: %v\n%s", where, rec, debug.Stack())
 	fmt.Fprintf(os.Stderr, "tunnels ui panic in %s: %v\n%s\n", where, rec, debug.Stack())
 }
 
@@ -91,8 +92,9 @@ func (a *App) surviveWindowClose() {
 	a.startWindowWatch()
 	a.win.SetCloseIntercept(func() {
 		// Creating a utun / swapping the default route makes GLFW on
-		// Darwin emit a close event. Hide would make the UI vanish
-		// while the process stays in the tray.
+		// Darwin emit a close event. Closing the last window also
+		// quits Fyne, which looks like the app exited.
+		logUI("close intercept holding=%v", a.holdingWindow())
 		if a.holdingWindow() {
 			a.ensureWindowVisible()
 			return
