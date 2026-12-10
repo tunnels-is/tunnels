@@ -49,7 +49,6 @@ func (a *App) setThemeName(name string) {
 }
 
 func (a *App) refreshState() {
-	prevActive := len(a.active)
 	st := client.GetFullState()
 	a.state = st
 	if st != nil {
@@ -59,19 +58,6 @@ func (a *App) refreshState() {
 	}
 	a.syncWindowTitle()
 	a.syncTray()
-	if len(a.active) != prevActive && !a.windowFrozen() {
-		a.ensureWindowVisible()
-	}
-	for _, tun := range a.active {
-		if tun == nil {
-			continue
-		}
-		switch tun.GetState() {
-		case client.TunnelConnecting, client.TunnelDisconnecting:
-			a.holdWindow()
-			return
-		}
-	}
 }
 
 func (a *App) setUser(u *client.User) {

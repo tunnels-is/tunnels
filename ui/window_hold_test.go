@@ -29,6 +29,36 @@ func TestHoldWindowSuppressesClose(t *testing.T) {
 	}
 }
 
+func TestCloseInterceptDuringHoldDoesNotExtendOrShow(t *testing.T) {
+	a := &App{}
+	a.beginWindowHold()
+	until := a.holdWindowUntil
+	a.handleCloseIntercept()
+	if a.holdWindowUntil != until {
+		t.Fatal("close intercept must not extend the hold")
+	}
+	if !a.holdingWindow() {
+		t.Fatal("hold should still be active")
+	}
+	a.endWindowHold()
+	a.holdMu.Lock()
+	a.holdWindowUntil = time.Time{}
+	a.holdMu.Unlock()
+	a.handleCloseIntercept()
+}
+
+func TestEnsureWindowVisibleDoesNotExtendHold(t *testing.T) {
+	a := &App{}
+	deadline := time.Now().Add(50 * time.Millisecond)
+	a.holdMu.Lock()
+	a.holdWindowUntil = deadline
+	a.holdMu.Unlock()
+	a.ensureWindowVisible()
+	if !a.holdWindowUntil.Equal(deadline) {
+		t.Fatal("ensureWindowVisible must not extend the hold")
+	}
+}
+
 func TestNestedWindowHold(t *testing.T) {
 	a := &App{}
 	a.beginWindowHold()

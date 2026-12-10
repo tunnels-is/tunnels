@@ -16,6 +16,9 @@ func (a *App) beginWindowHold() {
 	a.holdMu.Lock()
 	a.holdDepth++
 	freeze := a.holdDepth == 1
+	if freeze {
+		a.restoreFocus = a.windowFocused
+	}
 	a.holdMu.Unlock()
 	if freeze {
 		a.freezeWindowForRouteChange()
@@ -63,43 +66,26 @@ func (a *App) holdingWindow() bool {
 	return a.holdDepth > 0 || time.Now().Before(a.holdWindowUntil)
 }
 
-func (a *App) startWindowWatch() {
-	a.windowWatchOnce.Do(func() {
-		go func() {
-			tick := time.NewTicker(200 * time.Millisecond)
-			defer tick.Stop()
-			for range tick.C {
-				if a.windowFrozen() || !a.holdingWindow() {
-					continue
-				}
-				a.uiDo(func() {
-					if a.win == nil || a.windowFrozen() || !a.holdingWindow() {
-						return
-					}
-					a.win.Show()
-				})
-			}
-		}()
-	})
+func (a *App) handleCloseIntercept() {
+	if a.windowFrozen() || a.holdingWindow() {
+		return
+	}
+	if a.win != nil {
+		a.win.Hide()
+	}
 }
 
 func (a *App) ensureWindowVisible() {
-	if a.win == nil {
+	if a.win == nil || a.windowFrozen() {
 		return
 	}
-	a.holdWindow()
 	a.win.Show()
-	a.win.RequestFocus()
-	go func() {
-		time.Sleep(400 * time.Millisecond)
-		a.uiDo(func() {
-			if a.win == nil {
-				return
-			}
-			a.win.Show()
-			a.win.RequestFocus()
-		})
-	}()
+	a.holdMu.Lock()
+	steal := a.restoreFocus || a.windowFocused
+	a.holdMu.Unlock()
+	if steal {
+		a.win.RequestFocus()
+	}
 }
 
 func (a *App) uiDo(fn func()) {

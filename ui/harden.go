@@ -88,25 +88,20 @@ func (a *App) surviveWindowClose() {
 	if a.win == nil {
 		return
 	}
-	a.startWindowWatch()
-	a.win.SetCloseIntercept(func() {
-		// Creating a utun / swapping the default route makes GLFW on
-		// Darwin emit a close event. Closing the last window also
-		// quits Fyne, which looks like the app exited.
-		if a.windowFrozen() {
-			return
-		}
-		if a.holdingWindow() {
-			a.ensureWindowVisible()
-			return
-		}
-		a.win.Hide()
-	})
+	a.win.SetCloseIntercept(a.handleCloseIntercept)
 	if life := a.fyneApp.Lifecycle(); life != nil {
 		life.SetOnEnteredForeground(func() {
-			if a.win != nil {
+			a.holdMu.Lock()
+			a.windowFocused = true
+			a.holdMu.Unlock()
+			if a.win != nil && !a.windowFrozen() {
 				a.win.Show()
 			}
+		})
+		life.SetOnExitedForeground(func() {
+			a.holdMu.Lock()
+			a.windowFocused = false
+			a.holdMu.Unlock()
 		})
 	}
 }

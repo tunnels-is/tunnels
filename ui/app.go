@@ -115,7 +115,8 @@ type App struct {
 	holdMu          sync.Mutex
 	holdDepth       int
 	holdWindowUntil time.Time
-	windowWatchOnce sync.Once
+	windowFocused   bool
+	restoreFocus    bool
 
 	titlePrevIn   int64
 	titlePrevOut  int64
@@ -129,8 +130,8 @@ type App struct {
 func Run(icon []byte) {
 	defer recoverRun("Run")
 	hardenFyne()
-	armGUISignalGuard()
 	a := newApp(icon)
+	armGUISignalGuard(a.shutdown)
 	a.bootstrap()
 	a.win.ShowAndRun()
 }

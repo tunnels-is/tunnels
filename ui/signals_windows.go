@@ -2,4 +2,4 @@
 
 package ui
 
-func armGUISignalGuard() {}
+func armGUISignalGuard(func()) {}

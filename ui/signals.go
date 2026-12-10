@@ -7,37 +7,28 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"fyne.io/fyne/v2"
+	"github.com/tunnels-is/tunnels/client"
 )
 
-func armGUISignalGuard() {
-	ch := make(chan os.Signal, 16)
-	signal.Notify(ch,
-		syscall.SIGHUP,
-		syscall.SIGINT,
-		syscall.SIGTERM,
-		syscall.SIGQUIT,
-		syscall.SIGILL,
-		syscall.SIGPIPE,
-		syscall.SIGUSR1,
-		syscall.SIGUSR2,
-		syscall.SIGTRAP,
-	)
+func armGUISignalGuard(quit func()) {
+	ch := make(chan os.Signal, 2)
 	go func() {
-		for range ch {
-		}
-	}()
-	go func() {
+		// Fyne's catchTerm also Notify's SIGINT/SIGTERM. Reset after it
+		// starts so this process owns those two signals without ignoring
+		// SIGILL/SIGTRAP/SIGQUIT.
 		time.Sleep(400 * time.Millisecond)
-		signal.Ignore(
-			syscall.SIGHUP,
-			syscall.SIGINT,
-			syscall.SIGTERM,
-			syscall.SIGQUIT,
-			syscall.SIGILL,
-			syscall.SIGPIPE,
-			syscall.SIGUSR1,
-			syscall.SIGUSR2,
-			syscall.SIGTRAP,
-		)
+		signal.Reset(syscall.SIGINT, syscall.SIGTERM)
+		signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM)
+		for range ch {
+			if client.ShouldIgnoreShutdownSignal() {
+				continue
+			}
+			if quit == nil {
+				return
+			}
+			fyne.Do(quit)
+		}
 	}()
 }

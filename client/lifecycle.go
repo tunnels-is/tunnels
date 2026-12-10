@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -140,10 +141,22 @@ func registerBackgroundSignals() {
 	})
 }
 
-// StayAliveOnSignal keeps the process running when SIGINT/SIGTERM arrive.
-// The Fyne desktop app sets this so a spurious signal during tunnel setup
-// cannot os.Exit the GUI.
+// StayAliveOnSignal lets the Fyne desktop app swallow one SIGINT/SIGTERM
+// while a connect is in progress. A second signal, or any signal while
+// idle, still shuts the process down.
 var StayAliveOnSignal bool
+
+var ignoredConnectShutdownSignal atomic.Bool
+
+// ShouldIgnoreShutdownSignal reports whether this SIGINT/SIGTERM should be
+// treated as noise from utun/route setup. Only the first signal while
+// IsConnecting is set is ignored.
+func ShouldIgnoreShutdownSignal() bool {
+	if !IsConnecting.Load() {
+		return false
+	}
+	return ignoredConnectShutdownSignal.CompareAndSwap(false, true)
+}
 
 // LaunchTunnels ...
 func LaunchTunnels() {
@@ -173,8 +186,8 @@ mainLoop:
 		select {
 		case sig := <-quit:
 			DEBUG("", "exit signal caught: ", sig.String())
-			if StayAliveOnSignal {
-				DEBUG("GUI mode: ignoring shutdown signal ", sig.String())
+			if StayAliveOnSignal && ShouldIgnoreShutdownSignal() {
+				DEBUG("GUI mode: ignoring first shutdown signal during connect ", sig.String())
 				continue mainLoop
 			}
 			CancelFunc()
