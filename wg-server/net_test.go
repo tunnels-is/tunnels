@@ -56,6 +56,10 @@ func TestPreviewRules_MASQUERADEEvenWithPublicIP(t *testing.T) {
 	}
 	got := PreviewRules(cfg)
 	for _, want := range []string{
+		"sysctl net.ipv4.ip_forward=1",
+		"sysctl net.ipv4.conf.all.rp_filter=0",
+		"sysctl net.ipv4.conf.wg0.rp_filter=0",
+		"sysctl net.ipv6.conf.all.forwarding=1",
 		"iptables -A INPUT -p udp --dport 51820 -j ACCEPT",
 		"iptables -I INPUT -i wg0 -j DROP",
 		"ip6tables -A INPUT -p udp --dport 51820 -j ACCEPT",
@@ -160,6 +164,12 @@ func TestPreviewRules_NoSubnet6_EmitsDropRules(t *testing.T) {
 		if line == "ip6tables -t nat -A POSTROUTING -s  -o eth0 -j MASQUERADE" {
 			t.Fatalf("v6 MASQUERADE leaked with empty subnet6")
 		}
+		if line == "sysctl net.ipv6.conf.all.forwarding=1" {
+			t.Fatal("IPv6 forwarding enabled without a v6 subnet")
+		}
+	}
+	if !slices.Contains(got, "sysctl net.ipv4.ip_forward=1") {
+		t.Fatalf("IPv4 forwarding missing:\n%s", joinLines(got))
 	}
 }
 

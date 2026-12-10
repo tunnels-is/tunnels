@@ -10,6 +10,32 @@ import (
 	"github.com/vishvananda/netlink"
 )
 
+// addIPv4DevRoute installs dst on ifName with no gateway. A connected
+// LAN prefix must not be able to swallow the tunnel subnet or the
+// addresses the allow list announces.
+func addIPv4DevRoute(network, ifName string) error {
+	link, err := netlink.LinkByName(ifName)
+	if err != nil {
+		return err
+	}
+	_, dst, err := net.ParseCIDR(network)
+	if err != nil {
+		return err
+	}
+	r := &netlink.Route{
+		LinkIndex: link.Attrs().Index,
+		Dst:       dst,
+		Scope:     netlink.SCOPE_LINK,
+	}
+	if err := netlink.RouteReplace(r); err != nil {
+		if strings.Contains(err.Error(), "exists") {
+			return nil
+		}
+		return err
+	}
+	return nil
+}
+
 func addIPv4Route(
 	network string,
 	ifName string,

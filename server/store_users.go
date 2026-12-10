@@ -363,12 +363,28 @@ func updateUserAdmin(form *adminUserUpdateRequest) error {
 			return err
 		}
 
+		if form.IsAdmin != nil {
+			if !isReservedAccountEmail(form.actorEmail) {
+				return errAdminGrantForbidden
+			}
+			if isReservedAccountEmail(user.Email) && !*form.IsAdmin {
+				return errAdminAccountProtected
+			}
+			user.IsAdmin = *form.IsAdmin
+		}
+
 		oldEmail := user.Email
 		emailChanged := false
 
 		if form.Email != "" {
 			newEmail := normalizeEmail(form.Email)
 			if newEmail != user.Email {
+				if isReservedAccountEmail(user.Email) {
+					return errAdminAccountProtected
+				}
+				if isReservedAccountEmail(newEmail) {
+					return errReservedAdminEmail
+				}
 				if emailInUse(tx, newEmail, id) {
 					return errors.New("email already in use by another account")
 				}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -319,6 +320,126 @@ func TestUpdateUserAdmin_NotFound(t *testing.T) {
 	err := updateUserAdmin(&adminUserUpdateRequest{TargetUserID: uuid.New()})
 	if err == nil {
 		t.Fatal("expected error")
+	}
+}
+
+func boolPtr(v bool) *bool { return &v }
+
+// TestUpdateUserAdmin_OmitsIsAdmin ...
+func TestUpdateUserAdmin_OmitsIsAdmin(t *testing.T) {
+	setupTestDB(t)
+	u := testUser("keep-admin@example.com", "")
+	u.IsAdmin = true
+	if err := createUser(u); err != nil {
+		t.Fatal(err)
+	}
+	if err := updateUserAdmin(&adminUserUpdateRequest{
+		TargetUserID: u.ID,
+		Disabled:     true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	found, _ := findUserByID(u.ID)
+	if !found.IsAdmin || !found.Disabled {
+		t.Fatalf("flag changed without IsAdmin in the request: %+v", found)
+	}
+}
+
+// TestUpdateUserAdmin_OnlyRootGrantsAdmin ...
+func TestUpdateUserAdmin_OnlyRootGrantsAdmin(t *testing.T) {
+	setupTestDB(t)
+	target := testUser("member@example.com", "")
+	if err := createUser(target); err != nil {
+		t.Fatal(err)
+	}
+
+	err := updateUserAdmin(&adminUserUpdateRequest{
+		TargetUserID: target.ID,
+		IsAdmin:      boolPtr(true),
+		actorEmail:   "ops@example.com",
+		Disabled:     true,
+	})
+	if !errors.Is(err, errAdminGrantForbidden) {
+		t.Fatalf("other actor: %v", err)
+	}
+	found, _ := findUserByID(target.ID)
+	if found.IsAdmin || found.Disabled {
+		t.Fatalf("rejected grant still wrote the user: %+v", found)
+	}
+
+	if err := updateUserAdmin(&adminUserUpdateRequest{
+		TargetUserID: target.ID,
+		IsAdmin:      boolPtr(true),
+		actorEmail:   " ADMIN ",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	found, _ = findUserByID(target.ID)
+	if !found.IsAdmin {
+		t.Fatal("root admin did not grant admin")
+	}
+
+	if err := updateUserAdmin(&adminUserUpdateRequest{
+		TargetUserID: target.ID,
+		IsAdmin:      boolPtr(false),
+		actorEmail:   "admin",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	found, _ = findUserByID(target.ID)
+	if found.IsAdmin {
+		t.Fatal("root admin did not revoke admin")
+	}
+}
+
+// TestUpdateUserAdmin_ProtectsRootAccount ...
+func TestUpdateUserAdmin_ProtectsRootAccount(t *testing.T) {
+	setupTestDB(t)
+	root := testUser("admin", "")
+	root.IsAdmin = true
+	if err := createUser(root); err != nil {
+		t.Fatal(err)
+	}
+	other := testUser("second@example.com", "")
+	if err := createUser(other); err != nil {
+		t.Fatal(err)
+	}
+
+	err := updateUserAdmin(&adminUserUpdateRequest{
+		TargetUserID: root.ID,
+		IsAdmin:      boolPtr(false),
+		actorEmail:   "admin",
+	})
+	if !errors.Is(err, errAdminAccountProtected) {
+		t.Fatalf("demote root: %v", err)
+	}
+	err = updateUserAdmin(&adminUserUpdateRequest{
+		TargetUserID: root.ID,
+		Email:        "former@example.com",
+		actorEmail:   "admin",
+	})
+	if !errors.Is(err, errAdminAccountProtected) {
+		t.Fatalf("rename root: %v", err)
+	}
+	found, _ := findUserByID(root.ID)
+	if !found.IsAdmin || found.Email != "admin" {
+		t.Fatalf("root account changed: %+v", found)
+	}
+	if got, _ := findUserByEmail("admin"); got == nil {
+		t.Fatal("admin email index missing")
+	}
+
+	err = updateUserAdmin(&adminUserUpdateRequest{
+		TargetUserID: other.ID,
+		Email:        "admin",
+		actorEmail:   "admin",
+	})
+	if !errors.Is(err, errReservedAdminEmail) {
+		t.Fatalf("rename onto admin: %v", err)
+	}
+	found, _ = findUserByID(other.ID)
+	if found.Email != "second@example.com" {
+		t.Fatalf("reserved rename wrote email %q", found.Email)
 	}
 }
 

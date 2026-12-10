@@ -74,26 +74,29 @@ func main() {
 	userID := flag.String("user", "", "user id that owns the device")
 	serverID := flag.String("server", "", "server id the device connects to")
 	tag := flag.String("tag", "", "device tag")
-	host := flag.String("host", "api.tunnels.is", "controller host")
-	port := flag.String("port", "443", "controller port")
+	host := flag.String("host", "api.tunnels.is", "controller host, used when -url is empty")
+	port := flag.String("port", "443", "controller port, used when -url is empty")
+	controllerURL := flag.String("url", "", "controller base URL, for example https://tunnels.cln.is. When set, -host and -port are ignored.")
 	allow := flag.String("allow", "", "comma-separated tunnel IPv4 addresses this device may reach, for example 10.0.1.4,10.0.1.3")
 	flag.Parse()
 
-	if err := run(*apiKey, *userID, *serverID, *tag, *host, *port, *allow, nil); err != nil {
+	if err := run(*apiKey, *userID, *serverID, *tag, *host, *port, *controllerURL, *allow, nil); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(apiKey, userID, serverID, tag, host, port, allowRaw string, client *http.Client) error {
+func run(apiKey, userID, serverID, tag, host, port, controllerURL, allowRaw string, client *http.Client) error {
 	apiKey = strings.TrimSpace(apiKey)
 	userID = strings.TrimSpace(userID)
 	serverID = strings.TrimSpace(serverID)
 	tag = strings.TrimSpace(tag)
-	host = strings.TrimSpace(host)
-	port = strings.TrimSpace(port)
-	if apiKey == "" || userID == "" || serverID == "" || tag == "" || host == "" || port == "" {
-		return fmt.Errorf("apiKey, user, server, tag, host, and port are required")
+	if apiKey == "" || userID == "" || serverID == "" || tag == "" {
+		return fmt.Errorf("apiKey, user, server, and tag are required")
+	}
+	base, err := resolveControllerBase(controllerURL, host, port)
+	if err != nil {
+		return err
 	}
 	allow, err := parseAllow(allowRaw)
 	if err != nil {
@@ -110,7 +113,6 @@ func run(apiKey, userID, serverID, tag, host, port, allowRaw string, client *htt
 	if err != nil {
 		return err
 	}
-	base := controllerBase(host, port)
 	cred, err := createDevice(client, base+"/client/device/create", apiKey, userID, serverID, tag)
 	if err != nil {
 		return err
@@ -314,6 +316,35 @@ var executableDir = func() (string, error) {
 
 var controllerBase = func(host, port string) string {
 	return "https://" + host + ":" + port
+}
+
+func resolveControllerBase(raw, host, port string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		host = strings.TrimSpace(host)
+		port = strings.TrimSpace(port)
+		if host == "" || port == "" {
+			return "", fmt.Errorf("controller url, or host and port, is required")
+		}
+		return controllerBase(host, port), nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", fmt.Errorf("controller url: %w", err)
+	}
+	if !strings.EqualFold(u.Scheme, "https") || u.Host == "" {
+		return "", fmt.Errorf("controller url must be https://host[:port]")
+	}
+	if u.User != nil {
+		return "", fmt.Errorf("controller url must not include user info")
+	}
+	if u.RawQuery != "" || u.Fragment != "" {
+		return "", fmt.Errorf("controller url must not include a query or fragment")
+	}
+	if path := strings.Trim(u.EscapedPath(), "/"); path != "" {
+		return "", fmt.Errorf("controller url must not include a path")
+	}
+	return "https://" + u.Host, nil
 }
 
 func binaryDir() (string, error) {

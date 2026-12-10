@@ -14,10 +14,13 @@ import (
 )
 
 var (
-	errDeviceIPInUse    = errors.New("WireGuard IP already in use")
-	errDeviceIPReserved = errors.New("WireGuard IP is reserved")
-	errDeviceIPv6InUse  = errors.New("WireGuard IPv6 already in use")
-	errEmailRegistered  = errors.New("email already registered")
+	errDeviceIPInUse         = errors.New("WireGuard IP already in use")
+	errDeviceIPReserved      = errors.New("WireGuard IP is reserved")
+	errDeviceIPv6InUse       = errors.New("WireGuard IPv6 already in use")
+	errEmailRegistered       = errors.New("email already registered")
+	errAdminGrantForbidden   = errors.New("only the admin user can change admin status")
+	errAdminAccountProtected = errors.New("the admin account cannot be renamed or lose admin status")
+	errReservedAdminEmail    = errors.New("that username is reserved")
 )
 
 var db *gobolt.DB

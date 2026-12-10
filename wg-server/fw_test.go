@@ -49,7 +49,13 @@ func flowLen(p *fwPeer) int {
 // TestInitFirewall_RejectsLargeSubnet ...
 func TestInitFirewall_RejectsLargeSubnet(t *testing.T) {
 	if err := initFirewall("10.0.0.0/8", ""); err == nil {
-		t.Fatal("subnet larger than /16 must be rejected")
+		t.Fatal("subnet larger than /12 must be rejected")
+	}
+	if err := initFirewall("172.16.0.0/11", ""); err == nil {
+		t.Fatal("subnet larger than /12 must be rejected")
+	}
+	if err := initFirewall("172.16.0.0/12", ""); err != nil {
+		t.Fatalf("/12 should be accepted: %v", err)
 	}
 	if err := initFirewall("10.0.0.0/24", ""); err != nil {
 		t.Fatalf("/24 should be accepted: %v", err)

@@ -117,7 +117,7 @@ func registerAdminRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /ui/user/adminupdate", adminMW(handleAdminUserUpdate))
 	mux.Handle("POST /ui/user/delete", adminMW(handleAdminUserDelete))
 
-	mux.Handle("POST /ui/device/list", adminMW(handleAdminDeviceList))
+	mux.Handle("POST /ui/device/list", applyMiddleware(http.HandlerFunc(handleAdminDeviceList), adminSessionOrAPIKey))
 	mux.Handle("POST /ui/device/delete", adminMW(handleAdminDeviceDelete))
 	mux.Handle("POST /ui/device/update", adminMW(handleAdminDeviceUpdate))
 

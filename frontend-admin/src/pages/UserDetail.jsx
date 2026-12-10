@@ -4,6 +4,11 @@ import dayjs from 'dayjs';
 import DatePicker from 'react-datepicker';
 import { ArrowLeft, Pencil, Save, X, Trash2 } from 'lucide-react';
 import { apiPost } from '../api';
+import { getUserMeta } from '../auth';
+
+function isRootAdminEmail(email) {
+  return (email || '').trim().toLowerCase() === 'admin';
+}
 
 function Row({ label, children }) {
   return (
@@ -51,8 +56,12 @@ export default function UserDetail() {
     load();
   }, [id]);
 
+  const canGrantAdmin = isRootAdminEmail(getUserMeta()?.Email);
+  const targetIsRoot = isRootAdminEmail(user?.Email);
+
   const startEdit = () => {
     setForm({
+      IsAdmin: user.IsAdmin,
       IsManager: user.IsManager,
       Disabled: user.Disabled,
       SubExpiration: user.SubExpiration ? new Date(user.SubExpiration) : null,
@@ -67,12 +76,16 @@ export default function UserDetail() {
     setSaving(true);
     setError('');
     try {
-      const resp = await apiPost('/ui/user/adminupdate', {
+      const body = {
         TargetUserID: id,
         Disabled: form.Disabled,
         IsManager: form.IsManager,
         SubExpiration: form.SubExpiration ? form.SubExpiration.toISOString() : undefined,
-      });
+      };
+      if (canGrantAdmin && !isRootAdminEmail(user.Email)) {
+        body.IsAdmin = !!form.IsAdmin;
+      }
+      const resp = await apiPost('/ui/user/adminupdate', body);
       if (resp.status === 200) {
         setEditing(false);
         await load();
@@ -178,7 +191,20 @@ export default function UserDetail() {
           <span>{user.Email}</span>
         </Row>
         <Row label="Is Admin">
-          <span className={user.IsAdmin ? 'text-[#15803d]' : 'text-[#a3a3a3]'}>{user.IsAdmin ? 'Yes' : 'No'}</span>
+          {editing && canGrantAdmin ? (
+            <label className={`flex items-center gap-2 ${targetIsRoot ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+              <input
+                type="checkbox"
+                checked={!!form.IsAdmin}
+                onChange={set('IsAdmin')}
+                disabled={targetIsRoot}
+                className="accent-[#15803d] disabled:opacity-50"
+              />
+              <span className="text-[12px] text-[#525252]">{form.IsAdmin ? 'Yes' : 'No'}</span>
+            </label>
+          ) : (
+            <span className={user.IsAdmin ? 'text-[#15803d]' : 'text-[#a3a3a3]'}>{user.IsAdmin ? 'Yes' : 'No'}</span>
+          )}
         </Row>
         <Row label="Is Manager">
           {editing ? (

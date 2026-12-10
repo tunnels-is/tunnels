@@ -57,6 +57,19 @@ func wireGuardServerKeyCheck(next http.Handler) http.Handler {
 	})
 }
 
+// adminSessionOrAPIKey accepts a signed admin session or X-API-KEY.
+// applyMiddleware requires every wrapper to pass, so stacking the session
+// check with the API-key check would still demand the cookie.
+func adminSessionOrAPIKey(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if adminAPIKeyValid(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		adminUIMiddleware(next).ServeHTTP(w, r)
+	})
+}
+
 func adminUIMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie("admin_session")

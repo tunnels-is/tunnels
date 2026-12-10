@@ -13,6 +13,10 @@ const (
 	flowCleanInterval = 15 * time.Minute
 
 	flowSoftCap = 50000
+
+	// broadestWGPrefixV4 is the largest IPv4 WireGuard subnet the firewall
+	// slot table will allocate. /12 is 2^20 slots.
+	broadestWGPrefixV4 = 12
 )
 
 type flowKey struct {
@@ -65,8 +69,8 @@ func initFirewall(subnet4, subnet6 string) error {
 	if !p4.Addr().Is4() {
 		return fmt.Errorf("WireGuard subnet must be IPv4: %s", subnet4)
 	}
-	if p4.Bits() < 16 {
-		return fmt.Errorf("WireGuard subnet larger than /16 is unsupported: %s", subnet4)
+	if p4.Bits() < broadestWGPrefixV4 {
+		return fmt.Errorf("WireGuard subnet larger than /%d is unsupported: %s", broadestWGPrefixV4, subnet4)
 	}
 	fwSubnet4 = p4
 	fwBase4 = binary.BigEndian.Uint32(p4.Addr().AsSlice())

@@ -3,6 +3,7 @@ package wgserver
 import (
 	"fmt"
 	"net"
+	"os"
 	"os/exec"
 	"strings"
 
@@ -45,6 +46,10 @@ func setupNet(cfg *Config) error {
 
 	if err := dropHostInput(cfg.WireGuardIface); err != nil {
 		return fmt.Errorf("drop host INPUT from %s: %w", cfg.WireGuardIface, err)
+	}
+
+	if err := enableForwarding(cfg); err != nil {
+		return fmt.Errorf("enable forwarding: %w", err)
 	}
 
 	if err := addForwardRules(cfg, cfg.WireGuardSubnet6 != ""); err != nil {
@@ -314,10 +319,41 @@ func ensureTunnelsFwdChain(bin func(...string) error, chain string) error {
 // PreviewRules ...
 func PreviewRules(cfg *Config) []string {
 	var lines []string
+	for _, kv := range forwardingSysctls(cfg) {
+		lines = append(lines, "sysctl "+kv[0]+"="+kv[1])
+	}
 	lines = append(lines, previewInputLines(cfg)...)
 	lines = append(lines, previewForwardLines(cfg)...)
 	lines = append(lines, previewNATLines(cfg)...)
 	return lines
+}
+
+// forwardingSysctls is applied with the iptables rules. The kernel takes the
+// max of conf/all and conf/<iface> for rp_filter, so both must be loose or a
+// packet that enters and leaves wg0 is dropped before FORWARD.
+func forwardingSysctls(cfg *Config) [][2]string {
+	out := [][2]string{
+		{"net.ipv4.ip_forward", "1"},
+		{"net.ipv4.conf.all.rp_filter", "0"},
+		{"net.ipv4.conf.default.rp_filter", "0"},
+	}
+	if cfg.WireGuardIface != "" {
+		out = append(out, [2]string{"net.ipv4.conf." + cfg.WireGuardIface + ".rp_filter", "0"})
+	}
+	if cfg.WireGuardSubnet6 != "" {
+		out = append(out, [2]string{"net.ipv6.conf.all.forwarding", "1"})
+	}
+	return out
+}
+
+func enableForwarding(cfg *Config) error {
+	for _, kv := range forwardingSysctls(cfg) {
+		path := "/proc/sys/" + strings.ReplaceAll(kv[0], ".", "/")
+		if err := os.WriteFile(path, []byte(kv[1]+"\n"), 0o644); err != nil {
+			return fmt.Errorf("set %s=%s: %w", kv[0], kv[1], err)
+		}
+	}
+	return nil
 }
 
 func previewInputLines(cfg *Config) []string {

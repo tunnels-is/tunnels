@@ -9,7 +9,7 @@ func ipv4HostOnLink(network string) bool {
 	var host net.IP
 	if _, dst, err := net.ParseCIDR(network); err == nil && dst != nil {
 		ones, bits := dst.Mask.Size()
-		if bits != 32 || ones == 0 {
+		if bits != 32 || ones != 32 {
 			return false
 		}
 		host = dst.IP.To4()

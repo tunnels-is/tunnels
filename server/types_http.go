@@ -179,6 +179,10 @@ type adminUserUpdateRequest struct {
 	Email         string    `json:"Email,omitempty"`
 	Disabled      bool      `json:"Disabled"`
 	SubExpiration time.Time `json:"SubExpiration,omitempty"`
+	// IsAdmin is a pointer so an omitted field leaves the stored flag alone.
+	IsAdmin *bool `json:"IsAdmin,omitempty"`
+	// actorEmail is the signed-in account. It is not part of the JSON body.
+	actorEmail string
 }
 
 type twoFactorUpdate struct {

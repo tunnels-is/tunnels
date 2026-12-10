@@ -59,6 +59,7 @@ func main() {
 	logLevel := flag.String("logLevel", "debug", "set the log level. Available levels: debug, info, warn, error")
 	createAdmin := flag.Bool("createAdmin", false, "Create the default admin user in the auth DB on startup")
 	createServer := flag.Bool("createServer", false, "Create the default 'tunnels' server (with WG bootstrap) in the auth DB on startup")
+	subnet := flag.String("subnet", defaultWGSubnet, "IPv4 WireGuard subnet for the default server created by -allinone or -createServer. Applied only when that server does not already exist.")
 	ipOverride := flag.String("ip", "", "Override the IP used for -createConfig and -createCert (defaults to auto-discovered default-route interface IP)")
 	showNewRules := flag.Bool("showNewRules", false, "After wg-server fetches config from the controller, print the iptables rules it would install and hard-exit. No rules are applied.")
 	showActiveRules := flag.Bool("showActiveRules", false, "Print currently-installed iptables rules matching a config-agnostic wg-server shape, then exit. Does not fetch config or touch the network.")
@@ -101,7 +102,7 @@ func main() {
 	}
 
 	if *createServer || *allTheThings {
-		runCreateServer()
+		runCreateServer(*subnet, explicitFlags["subnet"])
 	}
 
 	if *createCert != "" || *allTheThings {
@@ -152,13 +153,13 @@ func runCreateAdmin() {
 	db.Close()
 }
 
-func runCreateServer() {
+func runCreateServer(subnet string, subnetExplicit bool) {
 	err := openDB("tunnels.db")
 	if err != nil {
 		logger.Error("unable to connect to bbolt", slog.Any("err", err))
 		os.Exit(1)
 	}
-	if err := initializeDefaultServer(); err != nil {
+	if err := initializeDefaultServer(subnet, subnetExplicit); err != nil {
 		logger.Error("unable to create default server", slog.Any("err", err))
 		os.Exit(1)
 	}
@@ -313,7 +314,24 @@ func initializeAdminUser() error {
 
 const defaultWGSubnet = "10.0.0.0/22"
 
-func initializeDefaultServer() error {
+// validateDefaultSubnet checks the -subnet value. That prefix is stored as
+// WireGuardSubnet and is the range this node advertises to mesh siblings.
+func validateDefaultSubnet(cidr string) error {
+	p, err := types.ValidateMeshSubnet(cidr)
+	if err != nil {
+		return err
+	}
+	if !p.Addr().Is4() {
+		return fmt.Errorf("subnet %s must be an IPv4 prefix", cidr)
+	}
+	return nil
+}
+
+func initializeDefaultServer(subnet string, subnetExplicit bool) error {
+	if err := validateDefaultSubnet(subnet); err != nil {
+		return fmt.Errorf("-subnet: %w", err)
+	}
+
 	cfg := Config.Load()
 
 	servers, err := findAllServers(math.MaxInt64, 0)
@@ -322,6 +340,12 @@ func initializeDefaultServer() error {
 	}
 	for _, s := range servers {
 		if s.Tag == "tunnels" {
+			if subnetExplicit && s.WireGuardSubnet != subnet {
+				logger.Info("default server already exists; keeping its subnet",
+					"existing", s.WireGuardSubnet,
+					"requested", subnet,
+				)
+			}
 			return nil
 		}
 	}
@@ -347,7 +371,7 @@ func initializeDefaultServer() error {
 		APIKey:             apiKey,
 		WireGuardPort:      51820,
 		WireGuardIface:     "wg0",
-		WireGuardSubnet:    defaultWGSubnet,
+		WireGuardSubnet:    subnet,
 		InternetIface:      internetIface,
 		InsecureSkipVerify: wgCfg.InsecureSkipVerify,
 		EnableFirewall:     true,

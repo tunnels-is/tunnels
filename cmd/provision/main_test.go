@@ -91,8 +91,31 @@ func TestCreateDeviceControllerError(t *testing.T) {
 }
 
 func TestRunRequiresFields(t *testing.T) {
-	if err := run("", "", "", "", "", "", "", nil); err == nil {
+	if err := run("", "", "", "", "", "", "", "", nil); err == nil {
 		t.Fatal("expected missing fields to fail")
+	}
+}
+
+func TestResolveControllerBase(t *testing.T) {
+	got, err := resolveControllerBase("", "api.tunnels.is", "443")
+	if err != nil || got != "https://api.tunnels.is:443" {
+		t.Fatalf("host/port base = %q %v", got, err)
+	}
+	got, err = resolveControllerBase("https://tunnels.cln.is/", "ignored", "9")
+	if err != nil || got != "https://tunnels.cln.is" {
+		t.Fatalf("url base = %q %v", got, err)
+	}
+	got, err = resolveControllerBase("https://tunnels.cln.is:8443", "", "")
+	if err != nil || got != "https://tunnels.cln.is:8443" {
+		t.Fatalf("url with port = %q %v", got, err)
+	}
+	for _, raw := range []string{"http://tunnels.cln.is", "https://user:pass@tunnels.cln.is", "https://tunnels.cln.is/admin", "https://tunnels.cln.is?x=1"} {
+		if _, err := resolveControllerBase(raw, "api.tunnels.is", "443"); err == nil {
+			t.Fatalf("accepted %q", raw)
+		}
+	}
+	if _, err := resolveControllerBase("", "", ""); err == nil {
+		t.Fatal("empty controller must fail")
 	}
 }
 
@@ -151,7 +174,7 @@ func TestProvisionSavesDiscoAndAllowList(t *testing.T) {
 		controllerBase = origBase
 	})
 
-	if err := run("user-api-key", userID.String(), serverID.String(), "iot-01", "ignored", "443", "10.0.1.4,10.0.1.3", srv.Client()); err != nil {
+	if err := run("user-api-key", userID.String(), serverID.String(), "iot-01", "ignored", "443", "", "10.0.1.4,10.0.1.3", srv.Client()); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "iot-01.credentials.json"))

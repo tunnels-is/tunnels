@@ -54,6 +54,23 @@ func NormalizeAllowedHost(s string) (string, error) {
 	return "", fmt.Errorf("allowed host must be IP, IP:PORT, or *:PORT: %s", s)
 }
 
+// allowHostIP returns the IPv4 host from an allow entry. Port rules and
+// "*:port" have no host route.
+func allowHostIP(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" || strings.HasPrefix(s, "*:") {
+		return ""
+	}
+	if host, _, ok := strings.Cut(s, ":"); ok {
+		s = host
+	}
+	addr, err := netip.ParseAddr(s)
+	if err != nil || !addr.Is4() {
+		return ""
+	}
+	return addr.String()
+}
+
 // AnnounceAllowedHosts ...
 func (t *TUN) AnnounceAllowedHosts(allowed []string, _ bool) error {
 	sr := t.ServerResponse

@@ -284,9 +284,24 @@ func (t *adapter) applyTunnelRoutes(tun *TUN) (err error) {
 	}
 
 	if sub := tun.ServerResponse.WireGuardSubnet; sub != "" {
-		err = addIPv4Route(sub, "", t.IPv4Address, "0")
-		if err != nil {
+		if err = addIPv4DevRoute(sub, t.Name); err != nil {
 			return err
+		}
+		if gw, gerr := wgServerGatewayIP(sub); gerr == nil {
+			if err = addIPv4DevRoute(gw.String()+"/32", t.Name); err != nil {
+				return err
+			}
+		}
+		if meta != nil {
+			for _, host := range meta.AllowedHosts {
+				ip := allowHostIP(host)
+				if ip == "" {
+					continue
+				}
+				if err = addIPv4DevRoute(ip+"/32", t.Name); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	if sub6 := tun.ServerResponse.WireGuardSubnet6; sub6 != "" && t.IPv6Address != "" {

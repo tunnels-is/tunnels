@@ -189,8 +189,24 @@ func handleAdminUserUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if actor := getUserFromContext(r.Context()); actor != nil {
+		form.actorEmail = actor.Email
+	}
+
 	err = updateUserAdmin(form)
 	if err != nil {
+		if errors.Is(err, errAdminGrantForbidden) {
+			sendError(w, 403, errAdminGrantForbidden.Error())
+			return
+		}
+		if errors.Is(err, errAdminAccountProtected) {
+			sendError(w, 400, errAdminAccountProtected.Error())
+			return
+		}
+		if errors.Is(err, errReservedAdminEmail) {
+			sendError(w, 400, errReservedAdminEmail.Error())
+			return
+		}
 		sendError(w, 500, "Unable to admin update user, please try again in a moment")
 		return
 	}
