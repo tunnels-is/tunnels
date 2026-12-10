@@ -35,10 +35,9 @@ const (
 )
 
 type App struct {
-	fyneApp   fyne.App
-	win       fyne.Window
-	keepAlive fyne.Window
-	trayMenu  *fyne.Menu
+	fyneApp  fyne.App
+	win      fyne.Window
+	trayMenu *fyne.Menu
 	traySig   string
 	content   *fyne.Container
 	pageBox   *fyne.Container
@@ -157,16 +156,9 @@ func newApp(icon []byte) *App {
 	}
 	w.Resize(fyne.NewSize(1200, 780))
 
-	// A hidden extra window keeps the Fyne loop alive if GLFW destroys the
-	// visible window while creating a utun / swapping the default route.
-	keep := fy.NewWindow("")
-	keep.SetFixedSize(true)
-	keep.Resize(fyne.NewSize(1, 1))
-
 	a := &App{
 		fyneApp:     fy,
 		win:         w,
-		keepAlive:   keep,
 		loginMode:   1,
 		dnsStatsTab: "blocked",
 		accountTab:  "account",
