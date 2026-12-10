@@ -2,6 +2,7 @@ package ui
 
 import (
 	"strings"
+	"sync"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -34,9 +35,9 @@ const (
 )
 
 type App struct {
-	fyneApp   fyne.App
-	win       fyne.Window
-	trayMenu  *fyne.Menu
+	fyneApp  fyne.App
+	win      fyne.Window
+	trayMenu *fyne.Menu
 	traySig   string
 	content   *fyne.Container
 	pageBox   *fyne.Container
@@ -110,6 +111,11 @@ type App struct {
 	devicesFetching bool
 	lastLogPaint    time.Time
 	reloading       bool
+	holdMu          sync.Mutex
+	holdDepth       int
+	holdWindowUntil time.Time
+	windowFocused   bool
+	restoreFocus    bool
 
 	titlePrevIn   int64
 	titlePrevOut  int64
@@ -124,6 +130,7 @@ func Run(icon []byte) {
 	defer recoverRun("Run")
 	hardenFyne()
 	a := newApp(icon)
+	armGUISignalGuard(a.shutdown)
 	a.bootstrap()
 	a.win.ShowAndRun()
 }
@@ -148,7 +155,6 @@ func newApp(icon []byte) *App {
 		w.SetIcon(iconRes)
 	}
 	w.Resize(fyne.NewSize(1200, 780))
-	w.SetMaster()
 
 	a := &App{
 		fyneApp:     fy,

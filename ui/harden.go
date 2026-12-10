@@ -88,14 +88,20 @@ func (a *App) surviveWindowClose() {
 	if a.win == nil {
 		return
 	}
-	a.win.SetCloseIntercept(func() {
-		a.win.Hide()
-	})
+	a.win.SetCloseIntercept(a.handleCloseIntercept)
 	if life := a.fyneApp.Lifecycle(); life != nil {
 		life.SetOnEnteredForeground(func() {
-			if a.win != nil {
+			a.holdMu.Lock()
+			a.windowFocused = true
+			a.holdMu.Unlock()
+			if a.win != nil && !a.windowFrozen() {
 				a.win.Show()
 			}
+		})
+		life.SetOnExitedForeground(func() {
+			a.holdMu.Lock()
+			a.windowFocused = false
+			a.holdMu.Unlock()
 		})
 	}
 }

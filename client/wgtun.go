@@ -20,6 +20,10 @@ const (
 	ingressBatchWait    = time.Millisecond
 	ingressBufCap       = 65535 + 64
 	ingressFreeMax      = 96
+	// Darwin utun.Read uses bufs[0][offset-4:] for the 4-byte protocol
+	// header. Offset 0 panics with slice bounds [-4:]. WireGuard itself
+	// reads with MessageTransportHeaderSize (16).
+	tunReadOffset = 16
 
 	egressQueueDefault = 2000
 	egressQueueMax     = 65535
@@ -154,6 +158,7 @@ func (p *processingTUN) ensureDevReader() {
 		p.devCh = make(chan []byte, egressQueueCap(p.tun()))
 		p.devErr = make(chan error, 1)
 		go func() {
+			defer RecoverAndLog()
 			batch := p.Device.BatchSize()
 			if batch < 1 {
 				batch = 1
@@ -161,15 +166,19 @@ func (p *processingTUN) ensureDevReader() {
 			bufs := make([][]byte, batch)
 			sizes := make([]int, batch)
 			for i := range bufs {
-				bufs[i] = make([]byte, 65535)
+				bufs[i] = make([]byte, tunReadOffset+65535)
 			}
 			for {
-				n, err := p.Device.Read(bufs, sizes, 0)
+				n, err := p.Device.Read(bufs, sizes, tunReadOffset)
 				for i := 0; i < n; i++ {
 					if sizes[i] < 1 {
 						continue
 					}
-					enqueueEgress(p.devCh, append([]byte(nil), bufs[i][:sizes[i]]...))
+					end := tunReadOffset + sizes[i]
+					if end > len(bufs[i]) {
+						continue
+					}
+					enqueueEgress(p.devCh, append([]byte(nil), bufs[i][tunReadOffset:end]...))
 				}
 				if err != nil {
 					if errors.Is(err, tun.ErrTooManySegments) {
