@@ -161,15 +161,19 @@ func (p *processingTUN) ensureDevReader() {
 			bufs := make([][]byte, batch)
 			sizes := make([]int, batch)
 			for i := range bufs {
-				bufs[i] = make([]byte, 65535)
+				bufs[i] = make([]byte, tunReadOffset+65535)
 			}
 			for {
-				n, err := p.Device.Read(bufs, sizes, 0)
+				n, err := p.Device.Read(bufs, sizes, tunReadOffset)
 				for i := 0; i < n; i++ {
 					if sizes[i] < 1 {
 						continue
 					}
-					enqueueEgress(p.devCh, append([]byte(nil), bufs[i][:sizes[i]]...))
+					end := tunReadOffset + sizes[i]
+					if end > len(bufs[i]) {
+						continue
+					}
+					enqueueEgress(p.devCh, append([]byte(nil), bufs[i][tunReadOffset:end]...))
 				}
 				if err != nil {
 					if errors.Is(err, tun.ErrTooManySegments) {

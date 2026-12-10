@@ -1,7 +1,9 @@
 package client
 
 import (
+	"bytes"
 	"encoding/binary"
+	"fmt"
 	"os"
 	"sync"
 	"testing"
@@ -60,6 +62,77 @@ func tcpIngressBuf(offset int) []byte {
 	binary.BigEndian.PutUint16(buf[offset+2:], 40)
 	buf[offset+9] = 6
 	return buf
+}
+
+type headroomTUN struct {
+	captureTUN
+	mu      sync.Mutex
+	offset  int
+	done    bool
+	release chan struct{}
+}
+
+func (d *headroomTUN) BatchSize() int { return 1 }
+
+func (d *headroomTUN) Read(bufs [][]byte, sizes []int, offset int) (int, error) {
+	d.mu.Lock()
+	if d.done {
+		d.mu.Unlock()
+		<-d.release
+		return 0, os.ErrClosed
+	}
+	d.done = true
+	d.offset = offset
+	d.mu.Unlock()
+	const pktLen = 8
+	if offset+pktLen > len(bufs[0]) {
+		return 0, fmt.Errorf("tun read offset %d", offset)
+	}
+	if offset >= 4 {
+		copy(bufs[0][offset-4:offset], []byte{0, 0, 0, 2})
+	}
+	copy(bufs[0][offset:], []byte{0x60, 1, 2, 3, 4, 5, 6, 7})
+	sizes[0] = pktLen
+	return 1, nil
+}
+
+func TestPunchReaderUsesPlatformOffset(t *testing.T) {
+	inner := &headroomTUN{release: make(chan struct{})}
+	t.Cleanup(func() { close(inner.release) })
+	pt := newProcessingTUN(inner, &TUN{punchPoke: make(chan struct{}, 1)})
+	bufs := [][]byte{make([]byte, 64)}
+	sizes := []int{0}
+	type result struct {
+		n   int
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		n, err := pt.Read(bufs, sizes, 16)
+		done <- result{n, err}
+	}()
+	select {
+	case r := <-done:
+		if r.err != nil || r.n != 1 {
+			t.Fatalf("read n=%d err=%v", r.n, r.err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out")
+	}
+	if sizes[0] != 8 {
+		t.Fatalf("size %d, want 8", sizes[0])
+	}
+	got := bufs[0][16 : 16+sizes[0]]
+	want := []byte{0x60, 1, 2, 3, 4, 5, 6, 7}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("packet %v, want %v", got, want)
+	}
+	inner.mu.Lock()
+	off := inner.offset
+	inner.mu.Unlock()
+	if off != tunReadOffset {
+		t.Fatalf("offset %d, want %d", off, tunReadOffset)
+	}
 }
 
 // TestIngressWriteBatches ...
