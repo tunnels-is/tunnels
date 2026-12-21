@@ -91,7 +91,7 @@ func TestCreateDeviceControllerError(t *testing.T) {
 }
 
 func TestRunRequiresFields(t *testing.T) {
-	if err := run("", "", "", "", "", "", "", "", nil); err == nil {
+	if err := run("", "", "", "", "", "", "", "", "", nil); err == nil {
 		t.Fatal("expected missing fields to fail")
 	}
 }
@@ -116,6 +116,95 @@ func TestResolveControllerBase(t *testing.T) {
 	}
 	if _, err := resolveControllerBase("", "", ""); err == nil {
 		t.Fatal("empty controller must fail")
+	}
+}
+
+func TestServerEndpointFromURL(t *testing.T) {
+	if got := serverEndpoint("https://vpn.example.com", ""); got != "vpn.example.com" {
+		t.Fatalf("hostname = %q", got)
+	}
+	if got := serverEndpoint("https://vpn.example.com:8443/ ", ""); got != "vpn.example.com" {
+		t.Fatalf("host with port = %q", got)
+	}
+	if got := serverEndpoint("https://203.0.113.50", ""); got != "" {
+		t.Fatalf("ip url should keep controller address, got %q", got)
+	}
+	if got := serverEndpoint("", ""); got != "" {
+		t.Fatalf("empty url = %q", got)
+	}
+	if got := serverEndpoint("https://vpn.example.com", "other.example.com"); got != "other.example.com" {
+		t.Fatalf("serverHost should win, got %q", got)
+	}
+}
+
+func TestApplyServerHost(t *testing.T) {
+	cred := credentials{ServerIP: "203.0.113.10"}
+	if err := applyServerHost(&cred, ""); err != nil || cred.ServerIP != "203.0.113.10" {
+		t.Fatalf("empty host changed server IP to %q (%v)", cred.ServerIP, err)
+	}
+	if err := applyServerHost(&cred, "vpn.example.com"); err != nil || cred.ServerIP != "vpn.example.com" {
+		t.Fatalf("hostname = %q (%v)", cred.ServerIP, err)
+	}
+	if err := applyServerHost(&cred, "198.51.100.20"); err != nil || cred.ServerIP != "198.51.100.20" {
+		t.Fatalf("ipv4 = %q (%v)", cred.ServerIP, err)
+	}
+	if err := applyServerHost(&cred, "2001:db8::1"); err == nil {
+		t.Fatal("ipv6 should be rejected")
+	}
+	if err := applyServerHost(&cred, "not a host"); err == nil {
+		t.Fatal("invalid hostname should be rejected")
+	}
+}
+
+func TestProvisionWritesServerHost(t *testing.T) {
+	userID := uuid.New()
+	serverID := uuid.New()
+	deviceID := uuid.New()
+	disco := "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+	mux := http.NewServeMux()
+	mux.HandleFunc("/client/device/create", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(createResponse{
+			Device: &createdDevice{
+				ID:          deviceID,
+				UserID:      userID,
+				ServerID:    serverID,
+				WireGuardIP: "10.0.0.8",
+			},
+			ServerPubKey: "c2VydmVyLXB1YmxpYy1rZXktc2VydmVyLXB1YmxpYy1rZXk=",
+			ServerPort:   "51820",
+			ServerIP:     "203.0.113.10",
+			ServerSubnet: "10.0.0.0/24",
+		})
+	})
+	mux.HandleFunc("/client/wg/config", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"DiscoKey":"` + disco + `"}`))
+	})
+	srv := httptest.NewTLSServer(mux)
+	defer srv.Close()
+
+	dir := t.TempDir()
+	origDir := executableDir
+	origBase := controllerBase
+	executableDir = func() (string, error) { return dir, nil }
+	controllerBase = func(string, string) string { return srv.URL }
+	t.Cleanup(func() {
+		executableDir = origDir
+		controllerBase = origBase
+	})
+
+	if err := run("user-api-key", userID.String(), serverID.String(), "iot-01", "ignored", "443", "", "", "vpn.example.com", srv.Client()); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "iot-01.credentials.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cred credentials
+	if err := json.Unmarshal(raw, &cred); err != nil {
+		t.Fatal(err)
+	}
+	if cred.ServerIP != "vpn.example.com" {
+		t.Fatalf("server IP = %q", cred.ServerIP)
 	}
 }
 
@@ -174,7 +263,7 @@ func TestProvisionSavesDiscoAndAllowList(t *testing.T) {
 		controllerBase = origBase
 	})
 
-	if err := run("user-api-key", userID.String(), serverID.String(), "iot-01", "ignored", "443", "", "10.0.1.4,10.0.1.3", srv.Client()); err != nil {
+	if err := run("user-api-key", userID.String(), serverID.String(), "iot-01", "ignored", "443", "", "10.0.1.4,10.0.1.3", "", srv.Client()); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "iot-01.credentials.json"))
@@ -187,6 +276,9 @@ func TestProvisionSavesDiscoAndAllowList(t *testing.T) {
 	}
 	if cred.DiscoKey != disco {
 		t.Fatalf("disco = %q", cred.DiscoKey)
+	}
+	if cred.ServerIP != "203.0.113.10" {
+		t.Fatalf("server IP = %q", cred.ServerIP)
 	}
 	if strings.Join(cred.Allow, ",") != "10.0.1.4,10.0.1.3" {
 		t.Fatalf("allow = %#v", cred.Allow)

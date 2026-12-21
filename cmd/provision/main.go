@@ -76,17 +76,18 @@ func main() {
 	tag := flag.String("tag", "", "device tag")
 	host := flag.String("host", "api.tunnels.is", "controller host, used when -url is empty")
 	port := flag.String("port", "443", "controller port, used when -url is empty")
-	controllerURL := flag.String("url", "", "controller base URL, for example https://tunnels.cln.is. When set, -host and -port are ignored.")
+	controllerURL := flag.String("url", "", "controller base URL, for example https://tunnels.cln.is. When set, -host and -port are ignored. A hostname in this URL is written to ServerIP; an IP leaves the controller address.")
 	allow := flag.String("allow", "", "comma-separated tunnel IPv4 addresses this device may reach, for example 10.0.1.4,10.0.1.3")
+	serverHost := flag.String("serverHost", "", "VPN server hostname or IPv4 address written to ServerIP. When empty, the controller IP is used.")
 	flag.Parse()
 
-	if err := run(*apiKey, *userID, *serverID, *tag, *host, *port, *controllerURL, *allow, nil); err != nil {
+	if err := run(*apiKey, *userID, *serverID, *tag, *host, *port, *controllerURL, *allow, *serverHost, nil); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(apiKey, userID, serverID, tag, host, port, controllerURL, allowRaw string, client *http.Client) error {
+func run(apiKey, userID, serverID, tag, host, port, controllerURL, allowRaw, serverHost string, client *http.Client) error {
 	apiKey = strings.TrimSpace(apiKey)
 	userID = strings.TrimSpace(userID)
 	serverID = strings.TrimSpace(serverID)
@@ -123,6 +124,9 @@ func run(apiKey, userID, serverID, tag, host, port, controllerURL, allowRaw stri
 	}
 	cred.DiscoKey = disco
 	cred.Allow = allow
+	if err := applyServerHost(&cred, serverEndpoint(controllerURL, serverHost)); err != nil {
+		return err
+	}
 	path, err := writeCredentials(dir, cred)
 	if err != nil {
 		return err
@@ -243,6 +247,82 @@ func fetchDiscoKey(client *http.Client, base, apiKey, userID, serverID, pub stri
 		return "", fmt.Errorf("controller did not return a disco key")
 	}
 	return cfg.DiscoKey, nil
+}
+
+// serverEndpoint is the VPN hostname to store in ServerIP.
+// -serverHost wins. Otherwise a hostname in -url is used. An IP in -url, or an empty -url, returns empty so the controller IP is kept.
+func serverEndpoint(controllerURL, serverHost string) string {
+	if strings.TrimSpace(serverHost) != "" {
+		return serverHost
+	}
+	if host, ok := hostnameFromControllerURL(controllerURL); ok {
+		return host
+	}
+	return ""
+}
+
+func hostnameFromControllerURL(raw string) (string, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", false
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", false
+	}
+	host := u.Hostname()
+	if host == "" {
+		return "", false
+	}
+	if _, err := netip.ParseAddr(host); err == nil {
+		return "", false
+	}
+	if !validServerHostname(host) {
+		return "", false
+	}
+	return host, true
+}
+
+// applyServerHost replaces the controller IP when endpoint is set.
+// An empty endpoint keeps the address the controller returned.
+func applyServerHost(cred *credentials, serverHost string) error {
+	serverHost = strings.TrimSpace(serverHost)
+	if serverHost == "" {
+		return nil
+	}
+	if addr, err := netip.ParseAddr(serverHost); err == nil {
+		if !addr.Is4() {
+			return fmt.Errorf("server hostname must be an IPv4 address or hostname, not %q", serverHost)
+		}
+		cred.ServerIP = addr.String()
+		return nil
+	}
+	if !validServerHostname(serverHost) {
+		return fmt.Errorf("server hostname must be an IPv4 address or hostname, not %q", serverHost)
+	}
+	cred.ServerIP = serverHost
+	return nil
+}
+
+func validServerHostname(host string) bool {
+	host = strings.TrimSuffix(host, ".")
+	if host == "" || len(host) > 253 || strings.Contains(host, "..") {
+		return false
+	}
+	for _, label := range strings.Split(host, ".") {
+		if len(label) == 0 || len(label) > 63 {
+			return false
+		}
+		for i, r := range label {
+			switch {
+			case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+			case r == '-' && i > 0 && i < len(label)-1:
+			default:
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func parseAllow(raw string) ([]string, error) {
